@@ -111,10 +111,14 @@ STOPWORDS = re.compile(
     re.IGNORECASE,
 )
 
-# 시트 탭 이름에 적혀있는 샘플 단계 키워드. 왼쪽에 나올수록(문자열 상 더 앞쪽 위치)
-# 우선한다 (예: 'GTM2-F27 PP 6.03' -> GTM2가 PP보다 앞에 있으므로 GTM2로 판단).
-STAGE_KEYWORDS = ["GTM2", "GTM1", "SMS", "PP", "P1", "P2", "P3"]
-STAGE_ORDER = {name: i for i, name in enumerate(["P1", "P2", "P3", "GTM1", "GTM2", "PP", "SMS"])}
+# 시트 탭 이름에 적혀있는 샘플 단계 키워드. 크게 두 종류로 나뉜다:
+# - Fit(핏 승인) 단계: P1/P2/P3/P4/P5~ (숫자는 계속 늘어날 수 있음), JSS, PP
+# - Market(마켓/양산) 단계: SMS, GTM1, GTM2
+# 한 시트 이름에 두 종류가 같이 있으면(예: '1197210-P4-SMS 10.14') 'Fit/Market'
+# 형식으로 합쳐서 보여준다 (예: 'P4/SMS').
+MARKET_STAGE_KEYWORDS = ["GTM2", "GTM1", "SMS"]
+FIT_STAGE_LITERAL_KEYWORDS = ["JSS", "PP"]
+_FIT_STAGE_P_RE = re.compile(r"\bP(\d{1,2})\b", re.IGNORECASE)
 
 
 SEASON_TOKEN_RE = re.compile(r"^[SF]\d{2}$", re.IGNORECASE)  # S27, F27, S28 같은 시즌 표기
@@ -149,17 +153,40 @@ def _add_word_spacing(text: str) -> str:
     return s
 
 
-def extract_stage(sheet_name: str) -> str:
-    """시트 탭 이름에서 샘플 단계(P1/P2/P3/GTM1/GTM2/SMS/PP)를 찾는다.
-    여러 개가 동시에 있으면(예: 'GTM2-F27 PP 6.03') 이름에서 더 앞쪽에 나온 것을 사용한다.
-    못 찾으면 시트 이름에서 시즌 표기(S27/F27 등)는 제외하고 그 다음 단어를 임시 라벨로 사용한다."""
+def _find_earliest_keyword(sheet_name: str, keywords: list) -> tuple:
+    """keywords 중 sheet_name 안에서 가장 앞쪽(왼쪽)에 나오는 것을 (키워드, 위치)로 반환.
+    하나도 없으면 None."""
     best = None
-    for kw in STAGE_KEYWORDS:
-        m = re.search(rf"\b{kw}\b", sheet_name, re.IGNORECASE)
+    for kw in keywords:
+        m = re.search(rf"\b{re.escape(kw)}\b", sheet_name, re.IGNORECASE)
         if m and (best is None or m.start() < best[1]):
-            best = (kw, m.start())
-    if best:
-        return best[0]
+            best = (kw.upper(), m.start())
+    return best
+
+
+def extract_stage(sheet_name: str) -> str:
+    """시트 탭 이름에서 Fit(핏 승인: P1~P5~/JSS/PP) 단계와 Market(마켓/양산:
+    SMS/GTM1/GTM2) 단계를 각각 찾는다. 둘 다 있으면(예: '1197210-P4-SMS 10.14')
+    'Fit/Market' 형식으로 합쳐서 반환한다 (예: 'P4/SMS'). 한쪽만 있으면 그 값만,
+    둘 다 없으면 시트 이름에서 시즌 표기(S27/F27 등)는 제외한 다음 단어를 임시
+    라벨로 사용한다."""
+    market = _find_earliest_keyword(sheet_name, MARKET_STAGE_KEYWORDS)
+
+    fit_candidates = []
+    best_literal = _find_earliest_keyword(sheet_name, FIT_STAGE_LITERAL_KEYWORDS)
+    if best_literal:
+        fit_candidates.append(best_literal)
+    for m in _FIT_STAGE_P_RE.finditer(sheet_name):
+        fit_candidates.append((f"P{m.group(1)}", m.start()))
+    fit = min(fit_candidates, key=lambda x: x[1]) if fit_candidates else None
+
+    if fit and market:
+        return f"{fit[0]}/{market[0]}"
+    if fit:
+        return fit[0]
+    if market:
+        return market[0]
+
     # 못 찾으면 시즌 표기(S27/F27)를 제외한 첫 영문 단어를 임시 라벨로 사용
     for m in re.finditer(r"[A-Za-z]{2,}\d{0,2}", sheet_name):
         token = m.group(0)
@@ -230,7 +257,7 @@ def parse_filename(filename: str) -> StyleInfo:
     # (예: '1188892A' - 아시아핏 버전 표기) 그 글자까지 스타일번호에 포함해서
     # 잡는다. 'A'가 붙은 스타일과 안 붙은 스타일은 서로 다른 스타일로 취급해야
     # 하기 때문이다.
-    m = re.search(r"([SF]\d{2}(?:[-/][SF]\d{2})?)[-_](\d{7}[A-Z]?)[_-]*", base)
+    m = re.search(r"([SF]\d{2}(?:[-/][SF]\d{2})?)[-_]+(\d{7}[A-Z]?)[_-]*", base)
     if not m:
         # 시즌과 스타일번호가 서로 떨어져 있는 경우(예: 스타일번호가 맨 앞에,
         # 시즌 표기는 설명 뒤쪽에 따로 붙어있는 경우)나, 시즌 표기가 파일명에

@@ -410,38 +410,38 @@ def build_summary_workbook(rows: list[SummaryRow], season_label: str, brand: str
         c_stage = ws.cell(row=r, column=4, value=row_data.stage)
         for cell in (c_season, c_style, c_desc, c_stage):
             cell.font = Font(name=FONT_NAME, size=9)
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             cell.border = BORDER
 
         fob_i_cell = ws.cell(row=r, column=5)
         fob_i_cell.number_format = currency_fmt
         fob_i_cell.font = Font(name=FONT_NAME, size=9, bold=True, color=BLUE)
-        fob_i_cell.alignment = Alignment(horizontal="center", vertical="center")
+        fob_i_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         fob_i_cell.border = BORDER
 
         # 내부 CM (F열) - 사용자가 직접 수정하는 칸.
         cm_i_cell = ws.cell(row=r, column=6, value=row_data.cm_internal)
         cm_i_cell.font = Font(name=FONT_NAME, size=9, bold=True)
-        cm_i_cell.alignment = Alignment(horizontal="center", vertical="center")
+        cm_i_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cm_i_cell.border = BORDER
         cm_i_cell.fill = EDITABLE_FILL
 
         fob_o_cell = ws.cell(row=r, column=8)
         fob_o_cell.number_format = currency_fmt
         fob_o_cell.font = Font(name=FONT_NAME, size=9, bold=True, color=BLUE)
-        fob_o_cell.alignment = Alignment(horizontal="center", vertical="center")
+        fob_o_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         fob_o_cell.border = BORDER
 
         margin_i_cell = ws.cell(row=r, column=7)
         margin_i_cell.number_format = "0.00%"
         margin_i_cell.font = Font(name="맑은 고딕", size=9)
-        margin_i_cell.alignment = Alignment(horizontal="center", vertical="center")
+        margin_i_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         margin_i_cell.border = BORDER
 
         # 오픈 CM (I열) - 사용자가 직접 수정하는 칸.
         cm_o_cell = ws.cell(row=r, column=9, value=row_data.cm_open)
         cm_o_cell.font = Font(name=FONT_NAME, size=9)
-        cm_o_cell.alignment = Alignment(horizontal="center", vertical="center")
+        cm_o_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cm_o_cell.border = BORDER
 
         # 계산정보 시트에 이 행의 생성 시점 기준값(FOB·CM)을 저장해두고, Summary의
