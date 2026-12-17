@@ -328,34 +328,25 @@ def parse_existing_summary(file_like) -> list[SummaryRow]:
 
 
 def merge_rows(existing: list[SummaryRow], new: list[SummaryRow]) -> list[SummaryRow]:
-    """기존 행과 새로 파싱한 행을 style_no+colorway 기준으로 병합.
-    같은 스타일/컬러웨이가 이미 있으면 새로 추출한(더 최근 제출분) 값으로 덮어쓴다."""
-    by_key = {r.key: r for r in existing}
-    ordered_keys = [r.key for r in existing]
+    """기존 행과 새로 파싱한 행을 병합한다.
+
+    이번에 새로 업로드한 SUBMITTED 파일에 들어있는 스타일(style_no)은, 기존 SUMMARY에
+    있던 그 스타일의 행을 전부 지우고 새로 추출한 행으로 통째로 교체한다. 컬러웨이
+    이름이 그대로면 결과적으로 '값만 덮어쓴' 것과 같지만, 컬러웨이 구성 자체가
+    달라진 경우(예: 예전엔 'PRINT' 한 줄로 뭉뚱그려져 있었는데 다시 보니 실제로는
+    'BLACK'/'BLACK SESAME' 두 줄인 경우 — 버그 수정으로 컬러웨이 인식이 바뀌는
+    경우도 포함)에도, (style_no, colorway) 키가 더 이상 일치하지 않아 옛 컬러웨이
+    행이 유령처럼 남는 문제가 없다. 이번에 새로 업로드하지 않은 스타일의 기존 행은
+    그대로 유지된다."""
+    new_style_nos = {nr.style_no for nr in new}
+    kept_existing = [r for r in existing if r.style_no not in new_style_nos]
+
+    by_key = {r.key: r for r in kept_existing}
+    ordered_keys = [r.key for r in kept_existing]
     for nr in new:
-        if nr.key in by_key:
-            er = by_key[nr.key]
-            if nr.fob_internal is not None:
-                er.fob_internal = nr.fob_internal
-            if nr.cm_internal is not None:
-                er.cm_internal = nr.cm_internal
-            if nr.margin_internal is not None:
-                er.margin_internal = nr.margin_internal
-            if nr.fob_open is not None:
-                er.fob_open = nr.fob_open
-            if nr.cm_open is not None:
-                er.cm_open = nr.cm_open
-            if nr.stage:
-                er.stage = nr.stage
-            if nr.description:
-                er.description = nr.description
-            if nr.season:
-                er.season = nr.season
-            if nr.remark:
-                er.remark = nr.remark
-        else:
-            by_key[nr.key] = nr
+        if nr.key not in by_key:
             ordered_keys.append(nr.key)
+        by_key[nr.key] = nr
     return [by_key[k] for k in ordered_keys]
 
 
