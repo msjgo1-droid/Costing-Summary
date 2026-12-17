@@ -2,8 +2,9 @@
 summary_builder.SummaryRow 로 변환하는 연결 코드.
 
 날짜/단계별로 컬럼을 늘리면 컬럼 수가 너무 많아지고 빈 칸이 많아지므로, 컬러웨이별로
-가장 최근(날짜가 가장 늦은, 동점이면 시트 탭이 더 왼쪽/최신인 쪽) 제출분 딱 하나만
-SUMMARY의 한 줄에 반영한다. FOB/CM/MARGIN%은 내부(좌측)/오픈(우측) 값을 각각 따로 담는다.
+가장 최근(날짜가 가장 늦은, 동점이면 EOC 리뷰 시트 우선, 그래도 동점이면 시트 탭이
+더 왼쪽/최신인 쪽) 제출분 딱 하나만 SUMMARY의 한 줄에 반영한다. FOB/CM/MARGIN%은
+내부(좌측)/오픈(우측) 값을 각각 따로 담는다.
 """
 import datetime as dt
 
@@ -11,15 +12,23 @@ from summary_builder import SummaryRow
 from parser import extract_stage
 
 
+def _latest_sort_key(b):
+    """'가장 최근' 블록을 고르기 위한 정렬 키. 날짜가 가장 늦은 것을 우선하고,
+    날짜가 같으면 EOC(End of Costing 리뷰) 시트를 우선한다(같은 날짜의 일반
+    제출 시트보다 리뷰/확정 단계가 나중이라는 의미이므로). 그래도 동점이면
+    시트 탭 순서(sheet_order, 값이 클수록 더 왼쪽/최신)가 더 큰 쪽을 선택한다."""
+    is_eoc = 1 if "EOC" in (b.sheet_name or "").upper() else 0
+    return (b.date or dt.date.min, is_eoc, b.sheet_order)
+
+
 def _pick_latest(blocks: list):
     """컬러웨이의 여러 블록 중 SUMMARY에 반영할 가장 최근 스냅샷 하나를 고른다.
-    날짜가 있는 블록을 우선하고, 없으면 전체 블록 중에서 고른다. 동점이면
-    시트 탭 순서(sheet_order, 값이 클수록 더 왼쪽/최신)가 더 큰 쪽을 선택한다."""
+    날짜가 있는 블록을 우선하고, 없으면 전체 블록 중에서 고른다."""
     dated = [b for b in blocks if b.date is not None and b.fob is not None]
     candidates = dated if dated else blocks
     if not candidates:
         return None
-    return max(candidates, key=lambda b: (b.date or dt.date.min, b.sheet_order))
+    return max(candidates, key=_latest_sort_key)
 
 
 def _compose_remark(blocks: list) -> tuple[str, bool]:
@@ -35,7 +44,7 @@ def _compose_remark(blocks: list) -> tuple[str, bool]:
     needs_review = False
     lines = []
 
-    latest = dated[-1]
+    latest = max(dated, key=_latest_sort_key)
     base_note = latest.remark.strip() if latest.remark else ""
     if base_note:
         lines.append(base_note)
